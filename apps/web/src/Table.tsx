@@ -122,7 +122,8 @@ export function TableView({
         {table.seats.map((seat) => {
           const slot = hero == null ? seat.seat : (seat.seat - hero + table.maxSeats) % table.maxSeats;
           const pos = positions[slot] ?? positions[0]!;
-          const betPos = { x: pos.x + (50 - pos.x) * 0.2, y: pos.y + (46 - pos.y) * 0.18 };
+          const inward = pos.x < 46 ? 0.62 : 0.2;
+          const betPos = { x: pos.x + (50 - pos.x) * inward, y: pos.y + (46 - pos.y) * (pos.x < 46 ? 0.3 : 0.18) };
           const dealerPos = Math.abs(pos.x - 50) < 12
             ? { x: pos.x + 18, y: pos.y - 2 }
             : { x: pos.x + (50 - pos.x) * 0.3, y: pos.y + (46 - pos.y) * 0.2 };

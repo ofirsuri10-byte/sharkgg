@@ -19,6 +19,21 @@ import type {
   WinnerView,
 } from "../../shared/protocol.ts";
 import { chooseBotAction } from "./bots.ts";
+import {
+  AGENT_CREDIT,
+  claimBack,
+  creditIsUnlimited,
+  isClubRole,
+  seedMembers,
+  sendOut,
+  showsCredit,
+  totalAgentCredit,
+  totalMemberChips,
+  visibleMembers,
+  type ChipTrade,
+  type ClubMember,
+  type ClubRole,
+} from "./roles.ts";
 import { claimSeat, clearTable, credit, creditRemovedSeat, debit, loadSeats, readBalance, saveHand, saveSeat } from "./players.ts";
 
 const FLAGS = ["us", "br", "jp", "de", "gb", "ca", "au", "se", "kr", "mx", "fr", "it"];
@@ -149,6 +164,12 @@ export class Club {
   readonly tables = new Map<string, Live>();
   jackpot = 131_035_910;
   handsDealt = 0;
+  notice = "ברוכים הבאים לקלאב הכריש 🦈\n054-937-3875 · 054-537-8494";
+  private readonly viewerRole = new Map<number, ClubRole>();
+  private readonly viewerCredit = new Map<number, number>();
+  private members: ClubMember[] = seedMembers();
+  private trades: ChipTrade[] = [];
+  private tradeSeq = 1;
   private readonly watchers = new Map<string, Set<number>>();
   private readonly chains = new Map<string, Promise<unknown>>();
   private readonly turnMs: number;
@@ -187,11 +208,99 @@ export class Club {
     return changed;
   }
 
-  lobby(balance: number, bonus: number, name: string): LobbySnapshot {
+  roleOf(playerId: number): ClubRole {
+    return this.viewerRole.get(playerId) ?? "owner";
+  }
+
+  setRole(playerId: number, role: string): string | null {
+    if (!isClubRole(role)) return "Unknown role.";
+    this.viewerRole.set(playerId, role);
+    if ((role === "agent" || role === "super") && !this.viewerCredit.has(playerId)) {
+      this.viewerCredit.set(playerId, role === "super" ? 8_000_000 : AGENT_CREDIT);
+    }
+    return null;
+  }
+
+  sendChips(playerId: number, name: string, memberId: number, amount: number): string | null {
+    const role = this.roleOf(playerId);
+    const result = sendOut({
+      role,
+      credit: this.viewerCredit.get(playerId) ?? AGENT_CREDIT,
+      members: this.members,
+      memberId,
+      amount,
+      actor: name,
+    });
+    if ("error" in result) return result.error;
+    this.members = result.members;
+    if (!creditIsUnlimited(role)) this.viewerCredit.set(playerId, result.credit);
+    this.trades.unshift({ ...result.trade, id: this.tradeSeq++, at: Date.now() });
+    return null;
+  }
+
+  claimChips(playerId: number, name: string, memberId: number, amount: number): string | null {
+    const role = this.roleOf(playerId);
+    const result = claimBack({
+      role,
+      credit: this.viewerCredit.get(playerId) ?? AGENT_CREDIT,
+      members: this.members,
+      memberId,
+      amount,
+      actor: name,
+    });
+    if ("error" in result) return result.error;
+    this.members = result.members;
+    if (!creditIsUnlimited(role)) this.viewerCredit.set(playerId, result.credit);
+    this.trades.unshift({ ...result.trade, id: this.tradeSeq++, at: Date.now() });
+    return null;
+  }
+
+  requestChips(playerId: number, name: string, amount: number): string | null {
+    if (this.roleOf(playerId) !== "player") return "Only a player requests chips.";
+    if (!Number.isInteger(amount) || amount <= 0) return "Enter a chip amount.";
+    this.trades.unshift({
+      id: this.tradeSeq++,
+      at: Date.now(),
+      actor: name,
+      target: "Agent",
+      kind: "request",
+      amount,
+      status: "open",
+    });
+    return null;
+  }
+
+  setNotice(playerId: number, text: string): string | null {
+    const role = this.roleOf(playerId);
+    if (role !== "owner" && role !== "manager") return "Only the club master can edit the notice.";
+    const next = text.replace(/\s+$/g, "").slice(0, 280);
+    if (next.length < 2) return "Notice is too short.";
+    this.notice = next;
+    return null;
+  }
+
+  addJackpot(playerId: number, amount: number): string | null {
+    const role = this.roleOf(playerId);
+    if (role !== "owner" && role !== "manager") return "Only the club master can change the bad beat.";
+    if (!Number.isInteger(amount) || amount <= 0) return "Enter a chip amount.";
+    this.jackpot += amount;
+    return null;
+  }
+
+  lobby(playerId: number, balance: number, name: string): LobbySnapshot {
     const rows = [...this.tables.values()]
       .filter((live) => !live.spec.id.startsWith("qa-") && live.spec.id !== "duo")
       .map((live) => this.row(live));
     const players = rows.reduce((sum, row) => sum + row.seated, 0);
+    const role = this.roleOf(playerId);
+    const credit = showsCredit(role) ? (creditIsUnlimited(role) ? null : (this.viewerCredit.get(playerId) ?? AGENT_CREDIT)) : null;
+    const members = visibleMembers(role, this.members).map((member) => ({
+      id: member.id,
+      name: member.name,
+      role: member.role,
+      chips: member.chips,
+      credit: member.role === "agent" || member.role === "super" ? member.credit : null,
+    }));
     return {
       clubId: "365574",
       level: 2,
@@ -199,11 +308,24 @@ export class Club {
       tableCount: rows.length,
       jackpot: this.jackpot,
       balance,
-      bonus,
+      bonus: 0,
+      role,
+      credit,
       displayName: name,
-      notice: "ברוכים הבאים לקלאב הכריש 🦈\n054-937-3875 · 054-537-8494",
+      notice: this.notice,
       rows,
       handsDealt: this.handsDealt,
+      members,
+      trades: this.trades.slice(0, 20).map((trade) => ({
+        id: trade.id,
+        actor: trade.actor,
+        target: trade.target,
+        kind: trade.kind,
+        amount: trade.amount,
+        status: trade.status,
+      })),
+      agentCredit: totalAgentCredit(this.members, role, this.viewerCredit.get(playerId) ?? 0),
+      memberChips: totalMemberChips(this.members, balance),
     };
   }
 

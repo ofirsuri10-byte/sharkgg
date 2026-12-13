@@ -7,15 +7,15 @@ await mkdir(out, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 const shots = [
-  ["sharkgg-lobby-v2", "http://127.0.0.1:3001/"],
-  ["sharkgg-preflop-v2", "http://127.0.0.1:3001/?shot=preflop"],
-  ["sharkgg-turn-v2", "http://127.0.0.1:3001/?shot=turn"],
-  ["sharkgg-plo5-v2", "http://127.0.0.1:3001/?shot=plo5"],
-  ["sharkgg-showdown-v2", "http://127.0.0.1:3001/?shot=showdown"],
+  ["sharkgg-lobby-owner-v3", "http://127.0.0.1:3001/?role=owner", "owner"],
+  ["sharkgg-lobby-agent-v3", "http://127.0.0.1:3001/?role=agent", "agent"],
+  ["sharkgg-lobby-player-v3", "http://127.0.0.1:3001/?role=player", "player"],
+  ["sharkgg-preflop-v3", "http://127.0.0.1:3001/?shot=preflop", ""],
+  ["sharkgg-showdown-v3", "http://127.0.0.1:3001/?shot=showdown", ""],
 ];
-for (const [name, url] of shots) {
+for (const [name, url, role] of shots) {
   await page.goto(url, { waitUntil: "networkidle" });
-  if (name.includes("lobby")) await page.waitForSelector(".jackpot");
+  if (name.includes("lobby")) await page.waitForSelector(`.lobby[data-role="${role}"] .jackpot`);
   else await page.waitForSelector(".table-screen");
   await page.waitForTimeout(400);
   const metrics = await page.evaluate(() => {
@@ -31,8 +31,25 @@ for (const [name, url] of shots) {
         if (hit) overlaps.push({ card: [Math.round(card.left), Math.round(card.top)], block: block.width > 70 ? "wide" : "seat" });
       }
     }
-    const badges = hits(".vpip, .flag");
+    const bets = hits(".bet-pill");
     const plates = hits(".nameplate");
+    let betHits = 0;
+    for (const bet of bets) {
+      for (const plate of plates) {
+        const hit = !(bet.right < plate.left + 2 || bet.left > plate.right - 2 || bet.bottom < plate.top + 2 || bet.top > plate.bottom - 2);
+        if (hit) betHits += 1;
+      }
+    }
+    const equities = hits(".equity");
+    const avatars = hits(".avatar-wrap");
+    let equityHits = 0;
+    for (const equity of equities) {
+      for (const avatar of avatars) {
+        const hit = !(equity.right < avatar.left + 1 || equity.left > avatar.right - 1 || equity.bottom < avatar.top + 1 || equity.top > avatar.bottom - 1);
+        if (hit) equityHits += 1;
+      }
+    }
+    const badges = hits(".vpip, .flag");
     let clipped = 0;
     for (const badge of badges) {
       for (const plate of plates) {
@@ -47,6 +64,9 @@ for (const [name, url] of shots) {
       pre: document.querySelector(".preactions")?.getBoundingClientRect().width ?? null,
       tens: document.body.innerText.includes("10"),
       overlaps: overlaps.length,
+      betHits,
+      equityHits,
+      credit: document.querySelectorAll(".balance.credit").length,
       clipped,
       state: document.querySelector(".table-screen")?.getAttribute("data-state") ?? "lobby",
     };

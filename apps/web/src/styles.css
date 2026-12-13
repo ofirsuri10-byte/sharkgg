@@ -80,8 +80,37 @@ button { cursor: pointer; }
   flex: 1; height: 34px; border-radius: 999px; background: #16171a; border: 1px solid #26272c;
   display: flex; align-items: center; gap: 6px; padding: 0 12px 0 6px; min-width: 0;
 }
-.balance.bonus { flex: 0.72; }
+.balance.chips.only { flex: 1; }
+.balance.credit strong { font-size: 12px; white-space: nowrap; }
 .balance strong { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 750; }
+.role-switch { display: flex; gap: 6px; margin: 8px 0 12px; }
+.role-switch button { flex: 1; height: 36px; border-radius: 8px; border: 1px solid #2a2f37; background: #141619; color: #fff; font-weight: 700; font-size: 12px; }
+.role-switch button.on { background: #00b86b; border-color: #00b86b; }
+.role-badge { font-style: normal; margin-left: 6px; border-radius: 4px; padding: 1px 4px; font-size: 10px; font-weight: 800; }
+.role-badge.owner { background: #f5c451; color: #3a2508; }
+.role-badge.manager { background: #38bdf8; color: #082f49; }
+.role-badge.super { background: #a855f7; color: #fff; }
+.role-badge.agent { background: #22c55e; color: #052e16; }
+.member-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; }
+.member-row, button.member-row {
+  display: flex; align-items: center; justify-content: space-between; background: #141619; color: #fff;
+  border: 1px solid #2a2f37; border-radius: 10px; padding: 8px 10px; font-weight: 650;
+}
+button.member-row.on { border-color: #00b86b; }
+.counter-totals { color: #d5d8de; font-size: 13px; line-height: 1.45; }
+.role-filters { display: flex; gap: 6px; overflow: auto; margin-bottom: 8px; }
+.role-filters button { border: 1px solid #2a2f37; background: #141619; color: #d5d8de; border-radius: 999px; height: 28px; padding: 0 8px; font-size: 11px; font-weight: 700; }
+.role-filters button.on { background: #00b86b; color: #fff; border-color: #00b86b; }
+.amount-line { display: flex; flex-direction: column; gap: 4px; color: #8d939c; font-size: 12px; margin-top: 8px; }
+.amount-line input { height: 36px; border-radius: 8px; border: 1px solid #2a2f37; background: #0e1012; color: #fff; padding: 0 10px; font-size: 16px; }
+.trade-actions { display: flex; gap: 8px; margin-top: 8px; }
+.trade-actions button { flex: 1; height: 40px; border: 0; border-radius: 10px; color: #fff; font-weight: 800; }
+.trade-actions .claim { background: #dc2626; }
+.trade-actions .send { background: #00a862; }
+.trade-actions button:disabled { opacity: 0.45; }
+.notice-edit { display: flex; flex-direction: column; gap: 6px; color: #8d939c; font-size: 12px; }
+.notice-edit textarea { border-radius: 8px; border: 1px solid #2a2f37; background: #0e1012; color: #fff; padding: 8px; font: inherit; }
+.sheet { max-height: 78%; overflow: auto; }
 
 .notice-block { position: relative; margin-bottom: 12px; }
 .notice-label { color: #8b919a; font-size: 12px; margin-bottom: 6px; }
@@ -284,15 +313,15 @@ button { cursor: pointer; }
 .pcard.win { filter: drop-shadow(0 0 6px rgba(245, 196, 81, 0.85)); }
 
 .seat { position: absolute; width: 84px; transform: translate(-50%, -50%); z-index: 4; display: flex; flex-direction: column; align-items: center; }
-.hole-anchor { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 3; pointer-events: none; }
+.hole-anchor { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 5; pointer-events: none; }
 .seat.hero .hole-anchor { bottom: 96px; z-index: 5; }
 .fan { position: relative; }
 .fan span { position: absolute; bottom: 0; transform-origin: 50% 130%; }
 .equity {
-  position: absolute; left: 50%; bottom: calc(100% + 2px); transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: calc(100% + 18px); transform: translateX(-50%);
   background: rgba(0, 0, 0, 0.78); color: #f5c451; border-radius: 999px;
   font-size: 10px; font-weight: 800; padding: 1px 6px; font-variant-numeric: tabular-nums; white-space: nowrap;
-  z-index: 6;
+  z-index: 8;
 }
 .strength {
   position: absolute; left: 50%; bottom: -16px; transform: translateX(-50%);

@@ -112,6 +112,25 @@ export interface LobbyRow {
   category: string;
 }
 
+export type ClubRole = "owner" | "manager" | "super" | "agent" | "player";
+
+export interface MemberView {
+  id: number;
+  name: string;
+  role: ClubRole;
+  chips: number;
+  credit: number | null;
+}
+
+export interface TradeView {
+  id: number;
+  actor: string;
+  target: string;
+  kind: "send" | "claim" | "request";
+  amount: number;
+  status: "done" | "open";
+}
+
 export interface LobbySnapshot {
   clubId: string;
   level: number;
@@ -120,10 +139,16 @@ export interface LobbySnapshot {
   jackpot: number;
   balance: number;
   bonus: number;
+  role: ClubRole;
+  credit: number | null;
   displayName: string;
   notice: string;
   rows: LobbyRow[];
   handsDealt: number;
+  members: MemberView[];
+  trades: TradeView[];
+  agentCredit: number;
+  memberChips: number;
 }
 
 export interface PlayerSnapshot {

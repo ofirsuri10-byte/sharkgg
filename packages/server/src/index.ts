@@ -131,7 +131,7 @@ export async function start(options: { port?: number; mode?: "club" | "test" } =
   const emitLobby = (club: Club, socket: import("socket.io").Socket): void => {
     socket.emit(
       "lobby",
-      club.lobby(Number(socket.data.balance ?? 0), 0, String(socket.data.name ?? "")),
+      club.lobby(socket.data.playerId as number, Number(socket.data.balance ?? 0), String(socket.data.name ?? "")),
     );
   };
   const scheduleLobby = (club: Club): void => {
@@ -191,6 +191,48 @@ export async function start(options: { port?: number; mode?: "club" | "test" } =
       .catch((error: unknown) => {
         console.error(`socket welcome: ${safeError(error)}`);
       });
+
+    on("setRole", async (body) => {
+      const live = await club();
+      const error = live.setRole(playerId, typeof body.role === "string" ? body.role : "");
+      if (error) socket.emit("error", { message: error });
+      emitLobby(live, socket);
+    });
+
+    on("sendOut", async (body) => {
+      const live = await club();
+      const error = live.sendChips(playerId, String(socket.data.name ?? "Player"), Number(body.memberId), Number(body.amount));
+      if (error) socket.emit("error", { message: error });
+      emitLobby(live, socket);
+    });
+
+    on("claimBack", async (body) => {
+      const live = await club();
+      const error = live.claimChips(playerId, String(socket.data.name ?? "Player"), Number(body.memberId), Number(body.amount));
+      if (error) socket.emit("error", { message: error });
+      emitLobby(live, socket);
+    });
+
+    on("chipRequest", async (body) => {
+      const live = await club();
+      const error = live.requestChips(playerId, String(socket.data.name ?? "Player"), Number(body.amount));
+      if (error) socket.emit("error", { message: error });
+      emitLobby(live, socket);
+    });
+
+    on("notice", async (body) => {
+      const live = await club();
+      const error = live.setNotice(playerId, typeof body.text === "string" ? body.text : "");
+      if (error) socket.emit("error", { message: error });
+      emitLobby(live, socket);
+    });
+
+    on("jackpot", async (body) => {
+      const live = await club();
+      const error = live.addJackpot(playerId, Number(body.amount));
+      if (error) socket.emit("error", { message: error });
+      emitLobby(live, socket);
+    });
 
     on("create", async (body) => {
       const live = await club();

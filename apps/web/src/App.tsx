@@ -67,6 +67,10 @@ export function App() {
         }
       });
       live.on("connect", () => {
+        const role = new URLSearchParams(window.location.search).get("role");
+        if (role === "owner" || role === "manager" || role === "super" || role === "agent" || role === "player") {
+          live.emit("setRole", { role });
+        }
         if (forced) {
           live.emit("join", { tableId: forced });
           setScreen("table");
@@ -87,11 +91,17 @@ export function App() {
       {screen === "lobby" || !table ? (
         lobby && player ? (
           <Lobby
-            lobby={{ ...lobby, balance: player.balance, bonus: player.bonus, displayName: player.name }}
+            lobby={{ ...lobby, balance: player.balance, displayName: player.name }}
             onOpen={(id) => {
               socket?.emit("join", { tableId: id });
               setScreen("table");
             }}
+            onRole={(role) => socket?.emit("setRole", { role })}
+            onSend={(memberId, amount) => socket?.emit("sendOut", { memberId, amount })}
+            onClaim={(memberId, amount) => socket?.emit("claimBack", { memberId, amount })}
+            onRequest={(amount) => socket?.emit("chipRequest", { amount })}
+            onNotice={(text) => socket?.emit("notice", { text })}
+            onJackpot={(amount) => socket?.emit("jackpot", { amount })}
             onCreate={(variant) => socket?.emit("create", { variant })}
             onSignOut={() => {
               const key = localStorage.getItem("sharkgg.session");

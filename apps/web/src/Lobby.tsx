@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import type { LobbyRow, LobbySnapshot } from "../../../packages/shared/protocol";
+import type { ClubRole, LobbyRow, LobbySnapshot } from "../../../packages/shared/protocol";
 import { clock, formatChips, formatJackpot } from "./format";
 
 const TABS = [
@@ -16,11 +16,23 @@ export function Lobby({
   lobby,
   onOpen,
   onCreate,
+  onRole,
+  onSend,
+  onClaim,
+  onRequest,
+  onNotice,
+  onJackpot,
   onSignOut,
 }: {
   lobby: LobbySnapshot;
   onOpen: (id: string) => void;
   onCreate: (variant: "NLH" | "PLO4" | "PLO5") => void;
+  onRole: (role: ClubRole) => void;
+  onSend: (memberId: number, amount: number) => void;
+  onClaim: (memberId: number, amount: number) => void;
+  onRequest: (amount: number) => void;
+  onNotice: (text: string) => void;
+  onJackpot: (amount: number) => void;
   onSignOut: () => void;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("All");
@@ -30,6 +42,9 @@ export function Lobby({
   const [jackpotOpen, setJackpotOpen] = useState(false);
   const [jackpotTab, setJackpotTab] = useState<"Winners" | "Rules" | "Payouts">("Rules");
   const [sheet, setSheet] = useState<string | null>(null);
+  const role = lobby.role ?? "owner";
+  const staff = role === "owner" || role === "manager";
+  const trader = staff || role === "agent" || role === "super";
   const [dockOpen, setDockOpen] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -50,9 +65,9 @@ export function Lobby({
   };
 
   return (
-    <div className="screen lobby">
+    <div className="screen lobby" data-role={role}>
       <header className="topbar">
-        <button className="icon-btn" aria-label="Back" type="button">
+        <button className="icon-btn" aria-label="Club menu" type="button" onClick={() => setSheet("Club")}>
           ‹
         </button>
         <h1>Club</h1>
@@ -97,13 +112,15 @@ export function Lobby({
             <Gem />
             Level {lobby.level}
           </div>
-          <div className="balance">
-            <Chip tone="blue" />
-            <strong>{formatChips(lobby.balance)}</strong>
-          </div>
-          <div className="balance bonus">
+          {role !== "player" && (
+            <div className="balance credit">
+              <Chip tone="blue" />
+              <strong>{lobby.credit == null ? "Unlimited" : formatChips(lobby.credit)}</strong>
+            </div>
+          )}
+          <div className={`balance chips ${role === "player" ? "only" : ""}`}>
             <Chip tone="red" />
-            <strong>{formatChips(lobby.bonus)}</strong>
+            <strong>{formatChips(lobby.balance)}</strong>
           </div>
         </div>
         <div className="notice-block">
@@ -161,18 +178,22 @@ export function Lobby({
           <DockButton label="Inbox" alert onClick={() => setSheet("Inbox")}>
             <InboxIcon />
           </DockButton>
-          <DockButton label="Members" onClick={() => setSheet("Members")}>
-            <People />
-          </DockButton>
+          {role !== "player" && (
+            <DockButton label="Members" onClick={() => setSheet("Members")}>
+              <People />
+            </DockButton>
+          )}
           <DockButton label="Counter" onClick={() => setSheet("Counter")}>
             <Dollar />
           </DockButton>
           <DockButton label="Data" onClick={() => setSheet("Data")}>
             <DataIcon />
           </DockButton>
-          <DockButton label="Admin" onClick={() => setSheet("Admin")}>
-            <AdminIcon />
-          </DockButton>
+          {staff && (
+            <DockButton label="Admin" onClick={() => setSheet("Admin")}>
+              <AdminIcon />
+            </DockButton>
+          )}
           <button type="button" className="dock-x" aria-label="Collapse dock" onClick={() => setDockOpen(false)}>
             ×
           </button>
@@ -214,17 +235,45 @@ export function Lobby({
                 ×
               </button>
             </header>
-            {sheet === "Inbox" && <p>Your seat is open. Tables are filled and dealing.</p>}
-            {sheet === "Members" && <p>{lobby.players} players are in seats across {lobby.tableCount} tables.</p>}
-            {sheet === "Counter" && (
-              <>
-                <p>Play-money balance {formatChips(lobby.balance)}. Club tickets {formatChips(lobby.bonus)}. There is no cashier and no real-money transfer.</p>
-              </>
+            {sheet === "Club" && (
+              <RoleSwitch
+                role={role}
+                onPick={(next) => {
+                  onRole(next);
+                  setToast(next === "owner" ? "Viewing as Owner" : next === "agent" ? "Viewing as Agent" : "Viewing as Player");
+                  window.setTimeout(() => setToast(null), 1200);
+                }}
+              />
             )}
-            {sheet === "Data" && <p>{lobby.handsDealt} hands dealt on this server since it started.</p>}
-            {(sheet === "Admin" || sheet === "Filter") && (
+            {sheet === "Inbox" && <p>Your seat is open. Tables are filled and dealing.</p>}
+            {sheet === "Members" && <MemberList members={lobby.members} />}
+            {sheet === "Counter" && (
+              <Counter
+                lobby={lobby}
+                role={role}
+                trader={trader}
+                onSend={onSend}
+                onClaim={onClaim}
+                onRequest={onRequest}
+              />
+            )}
+            {sheet === "Data" && (
+              <p>
+                {role === "agent" || role === "super"
+                  ? `Downline of ${lobby.members.length}. ${lobby.handsDealt} hands dealt.`
+                  : role === "player"
+                    ? `Career: ${lobby.handsDealt} hands dealt. Playable chips ${formatChips(lobby.balance)}.`
+                    : `${lobby.handsDealt} hands dealt on this server since it started.`}
+              </p>
+            )}
+            {sheet === "Filter" && <p>Game tabs and the checkboxes filter the list.</p>}
+            {sheet === "Admin" && staff && (
               <>
-                <p>{sheet === "Admin" ? "Open a cash table. Chips have no cash value." : "Game tabs and the checkboxes filter the list. Or open a table."}</p>
+                <RoleSwitch role={role} onPick={onRole} />
+                <NoticeEditor notice={lobby.notice} onSave={onNotice} />
+                <button type="button" className="sheet-row" onClick={() => onJackpot(10_000)}>
+                  Add 100 to Bad Beat
+                </button>
                 <button type="button" className="sheet-row" onClick={() => create("NLH")}>
                   + Create NLH cash table
                 </button>
@@ -234,17 +283,218 @@ export function Lobby({
                 <button type="button" className="sheet-row" onClick={() => create("PLO5")}>
                   + Create PLO5 cash table
                 </button>
+                <button type="button" className="sheet-row" onClick={onSignOut}>
+                  Sign out of this seat
+                </button>
               </>
-            )}
-            {sheet === "Admin" && (
-              <button type="button" className="sheet-row" onClick={onSignOut}>
-                Sign out of this seat
-              </button>
             )}
           </div>
         </div>
       )}
       {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
+
+function RoleSwitch({ role, onPick }: { role: ClubRole; onPick: (role: ClubRole) => void }) {
+  const options: { id: ClubRole; label: string }[] = [
+    { id: "owner", label: "Owner (C)" },
+    { id: "agent", label: "Agent (A)" },
+    { id: "player", label: "Player" },
+  ];
+  return (
+    <div className="role-switch" role="group" aria-label="Role">
+      {options.map((option) => (
+        <button key={option.id} type="button" className={role === option.id ? "on" : ""} onClick={() => onPick(option.id)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function RoleBadge({ role }: { role: ClubRole }) {
+  if (role === "player") return null;
+  const label = role === "owner" ? "C" : role === "manager" ? "M" : role === "super" ? "SA" : "A";
+  return <em className={`role-badge ${role}`}>{label}</em>;
+}
+
+function MemberList({ members }: { members: LobbySnapshot["members"] }) {
+  return (
+    <div className="member-list">
+      {members.map((member) => (
+        <div key={member.id} className="member-row">
+          <span>
+            {member.name}
+            <RoleBadge role={member.role} />
+          </span>
+          <strong>{formatChips(member.chips)}</strong>
+        </div>
+      ))}
+      {members.length === 0 && <p>No downline members.</p>}
+    </div>
+  );
+}
+
+function NoticeEditor({ notice, onSave }: { notice: string; onSave: (text: string) => void }) {
+  const [text, setText] = useState(notice);
+  return (
+    <label className="notice-edit">
+      Notice
+      <textarea value={text} onChange={(event) => setText(event.target.value)} rows={3} />
+      <button type="button" className="sheet-row" onClick={() => onSave(text)}>
+        Save notice
+      </button>
+    </label>
+  );
+}
+
+function parseAmount(text: string): number | null {
+  const cleaned = text.replace(/,/g, "").trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const [whole, frac = ""] = cleaned.split(".");
+  const cents = Number(whole) * 100 + Number(frac.padEnd(2, "0").slice(0, 2));
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}
+
+function Counter({
+  lobby,
+  role,
+  trader,
+  onSend,
+  onClaim,
+  onRequest,
+}: {
+  lobby: LobbySnapshot;
+  role: ClubRole;
+  trader: boolean;
+  onSend: (memberId: number, amount: number) => void;
+  onClaim: (memberId: number, amount: number) => void;
+  onRequest: (amount: number) => void;
+}) {
+  const [tab, setTab] = useState<"trade" | "record" | "request">(trader ? "trade" : "request");
+  const [filter, setFilter] = useState("All");
+  const [amount, setAmount] = useState("100");
+  const [memberId, setMemberId] = useState<number | null>(lobby.members[0]?.id ?? null);
+  const cents = parseAmount(amount);
+  const staff = role === "owner" || role === "manager";
+  const members = lobby.members.filter((member) => {
+    if (filter === "All") return true;
+    if (filter === "SA") return member.role === "super";
+    if (filter === "Manager") return member.role === "manager";
+    if (filter === "Agent") return member.role === "agent";
+    return member.role === "player";
+  });
+  const act = (kind: "send" | "claim") => {
+    if (memberId == null || cents == null) return;
+    if (kind === "send") onSend(memberId, cents);
+    else onClaim(memberId, cents);
+  };
+  return (
+    <div className="counter">
+      <div className="seg">
+        {trader && (
+          <button type="button" className={tab === "trade" ? "on" : ""} onClick={() => setTab("trade")}>
+            Trade
+          </button>
+        )}
+        <button type="button" className={tab === "record" ? "on" : ""} onClick={() => setTab("record")}>
+          Trade Record
+        </button>
+        <button type="button" className={tab === "request" ? "on" : ""} onClick={() => setTab("request")}>
+          Chip Request
+        </button>
+      </div>
+      {tab === "trade" && trader && (
+        <>
+          {staff ? (
+            <p className="counter-totals">
+              Club Balance: Unlimited
+              <br />
+              Total Agent Credit {formatChips(lobby.agentCredit)}
+              <br />
+              Total Member Chips {formatChips(lobby.memberChips)}
+            </p>
+          ) : (
+            <p className="counter-totals">Available Credit (C) {lobby.credit == null ? "Unlimited" : formatChips(lobby.credit)}</p>
+          )}
+          {staff && (
+            <div className="role-filters">
+              {["All", "Manager", "SA", "Agent", "Player"].map((item) => (
+                <button key={item} type="button" className={filter === item ? "on" : ""} onClick={() => setFilter(item)}>
+                  {item}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="member-list">
+            {members.map((member) => (
+              <button key={member.id} type="button" className={`member-row ${memberId === member.id ? "on" : ""}`} onClick={() => setMemberId(member.id)}>
+                <span>
+                  {member.name}
+                  <RoleBadge role={member.role} />
+                </span>
+                <strong>{formatChips(member.chips)}</strong>
+              </button>
+            ))}
+          </div>
+          <label className="amount-line">
+            Amount
+            <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
+          </label>
+          <div className="trade-actions">
+            <button type="button" className="claim" disabled={cents == null || memberId == null} onClick={() => act("claim")}>
+              Claim Back
+            </button>
+            <button type="button" className="send" disabled={cents == null || memberId == null} onClick={() => act("send")}>
+              Send Out
+            </button>
+          </div>
+        </>
+      )}
+      {tab === "record" && (
+        <div className="member-list">
+          {lobby.trades.length === 0 && <p>No trades yet.</p>}
+          {lobby.trades.map((trade) => (
+            <div key={trade.id} className="member-row">
+              <span>
+                {trade.kind === "send" ? "Send Out" : trade.kind === "claim" ? "Claim Back" : "Request"} {trade.target}
+              </span>
+              <strong>{formatChips(trade.amount)}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+      {tab === "request" && (
+        <>
+          {role === "player" ? (
+            <>
+              <p>Request club chips from your agent. Red chips are the only chips that buy into a table.</p>
+              <label className="amount-line">
+                Amount
+                <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
+              </label>
+              <button type="button" className="sheet-row" disabled={cents == null} onClick={() => cents != null && onRequest(cents)}>
+                Send chip request
+              </button>
+            </>
+          ) : (
+            <div className="member-list">
+              {lobby.trades.filter((trade) => trade.kind === "request").length === 0 && <p>No open chip requests.</p>}
+              {lobby.trades
+                .filter((trade) => trade.kind === "request")
+                .map((trade) => (
+                  <div key={trade.id} className="member-row">
+                    <span>
+                      {trade.actor} requested
+                    </span>
+                    <strong>{formatChips(trade.amount)}</strong>
+                  </div>
+                ))}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
