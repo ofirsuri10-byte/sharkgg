@@ -1,0 +1,27 @@
+{
+  "name": "sharkgg",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "packages/engine",
+    "packages/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "build": "npm run build -w @sharkgg/web && node scripts/copy-web.mjs && npm run build -w @sharkgg/server && node scripts/migrate.mjs",
+    "start": "node packages/server/dist/index.js",
+    "test": "npm run test -w @sharkgg/engine && npm run test -w @sharkgg/server && npm run test -w @sharkgg/web",
+    "dev": "node --import tsx packages/server/src/index.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

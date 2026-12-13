@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.pglite/
+*.tsbuildinfo
+playwright-report/
+test-results/
+.DS_Store
+*.log
+.env
+.env.*
+coverage/
+apps/web/dist/
+public/
+packages/server/dist/
+packages/engine/dist/
