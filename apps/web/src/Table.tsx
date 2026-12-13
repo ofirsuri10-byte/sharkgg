@@ -90,6 +90,8 @@ export function TableView({
         <div className="rail">
           <div className={`felt ${theme}`}>
             <div className="watermark">
+              <div className="wm-brand">SharkGG</div>
+              <div className="wm-pill">{table.variant}</div>
               <div>{table.name}</div>
               <div>Blinds : {stakesLine(table.smallBlind, table.bigBlind, table.ante)}</div>
               <div>Run it Multi Time</div>
@@ -130,7 +132,7 @@ export function TableView({
           const dealer = table.buttonSeat === seat.seat;
           const inHand = table.street !== "WAITING" && !!seat.name && !seat.folded;
           const backs = inHand && !seat.holeCards
-            ? Array.from({ length: table.variant === "PLO5" ? 5 : table.variant === "PLO4" ? 4 : 2 }, () => null)
+            ? Array.from({ length: table.variant === "PLO6" ? 6 : table.variant === "PLO5" ? 5 : table.variant === "PLO4" ? 4 : 2 }, () => null)
             : null;
           const shown = seat.holeCards && seat.holeCards.length > 0 ? seat.holeCards : backs;
           const cardWidth = seat.isHero ? (shown && shown.length > 2 ? 28 : 46) : shown && shown.length > 2 ? 13 : 16;
@@ -317,7 +319,9 @@ function ActionDock({
   setPre: (mode: "checkfold" | "check" | "callany" | null) => void;
   onAction: (type: string, to?: number) => void;
 }) {
-  const sizing = useMemo(() => quickBets(table, legal), [table.pot, legal?.minTo, legal?.maxTo, legal?.callAmount]);
+  const sizing = useMemo(() => clubPresets(table, legal), [table.pot, legal?.minTo, legal?.maxTo, legal?.callAmount, legal?.check]);
+  const [armed, setArmed] = useState<string | null>(null);
+  const [slider, setSlider] = useState(false);
   if (!table.yourTurn || !legal) {
     return (
       <footer className="action-dock" data-dock="wait">
@@ -337,59 +341,69 @@ function ActionDock({
       </footer>
     );
   }
-  const callLabel = legal.check ? "Check" : legal.callAllIn ? "All-In" : `Call ${formatChips(legal.callAmount)}`;
-  const raiseWord = legal.bet ? "Bet" : "Raise";
-  const atMax = legal.allIn && raiseTo >= legal.allInTo;
-  const raiseLabel = atMax ? `All-In ${formatChips(legal.allInTo)}` : `${raiseWord} ${formatChips(raiseTo)}`;
-  const span = Math.max(1, legal.maxTo - legal.minTo);
-  const fill = Math.round(((Math.min(raiseTo, legal.maxTo) - legal.minTo) / span) * 100);
+  const callLabel = legal.check ? "Check" : legal.callAllIn ? "All-In" : "Call";
+  const submitRaise = () => onAction(legal.allIn && raiseTo >= legal.allInTo ? "allin" : legal.bet ? "bet" : "raise", raiseTo);
   return (
     <footer className="action-dock" data-dock="act">
-      <div className="act-row">
-        <button type="button" className="fold" onClick={() => onAction("fold")}>
-          Fold
-        </button>
-        <button type="button" className="call" onClick={() => onAction(legal.check ? "check" : legal.call ? "call" : "allin")}>
-          {callLabel}
-        </button>
-        <button
-          type="button"
-          className="raise"
-          disabled={!legal.bet && !legal.raise && !legal.allIn}
-          onClick={() => onAction(legal.allIn && raiseTo >= legal.allInTo ? "allin" : legal.bet ? "bet" : "raise", raiseTo)}
-        >
-          {raiseLabel}
-        </button>
-      </div>
-      <div className="quick">
-        {sizing.map((item) => (
-          <button key={item.label} type="button" onClick={() => (item.label === "ALL-IN" ? onAction("allin") : setRaiseTo(item.to))}>
-            {item.label}
+      <div className="act-grid">
+        <div className="act-main">
+          <div className="act-tools">
+            <button type="button" aria-label="Keypad" onClick={() => setSlider(true)}>▦</button>
+            <button type="button" aria-label="Open bet slider" onClick={() => setSlider((open) => !open)}>⌃</button>
+          </div>
+          <button type="button" className="action-btn" onClick={() => onAction("fold")}>Fold</button>
+          <button type="button" className="action-btn" onClick={() => onAction(legal.check ? "check" : legal.call ? "call" : "allin")}>
+            <span>{callLabel}</span>
+            {!legal.check && <span className="amt">{formatChips(legal.callAmount)}</span>}
           </button>
-        ))}
-      </div>
-      <div className="slider-row">
-        <button type="button" className="step" aria-label="Decrease bet" onClick={() => setRaiseTo(Math.max(legal.minTo, raiseTo - stepOf(legal)))}>
-          −
-        </button>
-        <input
-          className="bet-slider"
-          type="range"
-          min={legal.minTo}
-          max={Math.max(legal.minTo, legal.maxTo)}
-          step={1}
-          value={Math.min(Math.max(raiseTo, legal.minTo), Math.max(legal.minTo, legal.maxTo))}
-          onChange={(event) => setRaiseTo(Number(event.target.value))}
-          aria-label="Bet size"
-          style={{ background: `linear-gradient(90deg, #00b86b 0%, #f5c451 ${fill}%, #2a2f37 ${fill}%)` }}
-        />
-        <button type="button" className="step" aria-label="Increase bet" onClick={() => setRaiseTo(Math.min(legal.maxTo, raiseTo + stepOf(legal)))}>
-          +
-        </button>
-        <strong className="readout">{formatChips(raiseTo)}</strong>
+        </div>
+        <div className="presets">
+          {sizing.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              className={`preset ${armed === item.label ? "on" : ""}`}
+              onClick={() => {
+                setRaiseTo(item.to);
+                if (armed === item.label) submitRaise();
+                else setArmed(item.label);
+              }}
+            >
+              <small>{item.label} · Raise to</small>
+              <span className="amt">{formatChips(item.to)}</span>
+            </button>
+          ))}
+        </div>
+        {slider && (
+          <div className="slider-row">
+            <input
+              className="bet-slider"
+              type="range"
+              min={legal.minTo}
+              max={Math.max(legal.minTo, legal.maxTo)}
+              value={Math.min(Math.max(raiseTo, legal.minTo), Math.max(legal.minTo, legal.maxTo))}
+              onChange={(event) => setRaiseTo(Number(event.target.value))}
+              aria-label="Bet size"
+            />
+            <strong className="readout">{formatChips(raiseTo)}</strong>
+            <button type="button" className="action-btn" onClick={submitRaise}>OK</button>
+          </div>
+        )}
       </div>
     </footer>
   );
+}
+
+function clubPresets(table: ClientTable, legal: LegalView | null): { label: string; to: number }[] {
+  const sized = quickBets(table, legal);
+  const by: Record<string, number> = {};
+  for (const item of sized) by[item.label] = item.to;
+  return [
+    { label: "Pot", to: by.POT ?? legal?.minTo ?? 0 },
+    { label: "75%", to: by["2/3"] ?? legal?.minTo ?? 0 },
+    { label: "50%", to: by["1/2"] ?? legal?.minTo ?? 0 },
+    { label: "33%", to: by["1/3"] ?? legal?.minTo ?? 0 },
+  ];
 }
 
 function quickBets(table: ClientTable, legal: LegalView | null): { label: string; to: number }[] {

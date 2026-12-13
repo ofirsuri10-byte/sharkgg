@@ -8,6 +8,7 @@ import { getIdentity } from "../../../cursor/identity.js";
 import type { PlayerSnapshot } from "../../shared/protocol.ts";
 import { activeClubs, readyClub, type Club } from "./club.ts";
 import { clientAddress, originAllowed } from "./cors.ts";
+import { ensureClub } from "./economy.ts";
 import {
   cleanName,
   createGuest,
@@ -184,6 +185,7 @@ export async function start(options: { port?: number; mode?: "club" | "test" } =
     void club()
       .then(async (live) => {
         live.connect(playerId, true);
+        await ensureClub(stage, playerId).catch(() => undefined);
         socket.data.balance = await readBalance(playerId, stage);
         socket.emit("player", { id: playerId, name: socket.data.name, balance: socket.data.balance, bonus: 0 });
         emitLobby(live, socket);
@@ -295,7 +297,11 @@ export async function start(options: { port?: number; mode?: "club" | "test" } =
       const action = body.type === "bet" || body.type === "raise"
         ? { type: body.type as "bet" | "raise", to: Number(body.to) }
         : { type: body.type as "fold" | "check" | "call" | "allin" };
-      const error = live.act(playerId, tableId, action);
+      if (typeof body.turnSeq !== "number" || !Number.isInteger(body.turnSeq)) {
+        socket.emit("error", { message: "BAD_REQUEST" });
+        return;
+      }
+      const error = live.act(playerId, tableId, action, body.turnSeq);
       if (error) socket.emit("error", { message: error });
       pushTable(live, tableId);
     });

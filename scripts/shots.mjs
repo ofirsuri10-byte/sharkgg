@@ -7,15 +7,16 @@ await mkdir(out, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 const shots = [
-  ["sharkgg-lobby-owner-v3", "http://127.0.0.1:3001/?role=owner", "owner"],
-  ["sharkgg-lobby-agent-v3", "http://127.0.0.1:3001/?role=agent", "agent"],
-  ["sharkgg-lobby-player-v3", "http://127.0.0.1:3001/?role=player", "player"],
-  ["sharkgg-preflop-v3", "http://127.0.0.1:3001/?shot=preflop", ""],
-  ["sharkgg-showdown-v3", "http://127.0.0.1:3001/?shot=showdown", ""],
+  ["sharkgg-lobby-v4", "http://127.0.0.1:3001/?role=owner", "lobby"],
+  ["sharkgg-counter-v4", "http://127.0.0.1:3001/?role=owner&sheet=counter", "counter"],
+  ["sharkgg-table-turn-v4", "http://127.0.0.1:3001/?shot=turn", "table"],
+  ["sharkgg-table-plo5-v4", "http://127.0.0.1:3001/?shot=plo5", "table"],
+  ["sharkgg-table-showdown-v4", "http://127.0.0.1:3001/?shot=showdown", "table"],
 ];
-for (const [name, url, role] of shots) {
+for (const [name, url, kind] of shots) {
   await page.goto(url, { waitUntil: "networkidle" });
-  if (name.includes("lobby")) await page.waitForSelector(`.lobby[data-role="${role}"] .jackpot`);
+  if (kind === "counter") await page.waitForSelector(".counter");
+  else if (kind === "lobby") await page.waitForSelector(".lobby[data-role='owner'] .jackpot");
   else await page.waitForSelector(".table-screen");
   await page.waitForTimeout(400);
   const metrics = await page.evaluate(() => {

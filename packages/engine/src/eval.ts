@@ -168,15 +168,16 @@ export function bestOmaha(hole: readonly number[], board: readonly number[]): Ha
   return best;
 }
 
-export type Variant = "NLH" | "PLO4" | "PLO5" | "SD6";
+export type Variant = "NLH" | "PLO4" | "PLO5" | "PLO6" | "SD6";
 
 export function holeCount(variant: Variant): number {
   if (variant === "PLO4") return 4;
   if (variant === "PLO5") return 5;
+  if (variant === "PLO6") return 6;
   return 2;
 }
 
 export function bestHand(variant: Variant, hole: readonly number[], board: readonly number[]): HandValue {
-  if (variant === "PLO4" || variant === "PLO5") return bestOmaha(hole, board);
+  if (variant === "PLO4" || variant === "PLO5" || variant === "PLO6") return bestOmaha(hole, board);
   return bestHoldem(hole, board, variant === "SD6");
 }

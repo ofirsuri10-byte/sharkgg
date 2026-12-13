@@ -28,7 +28,7 @@ export function equityHundredths(
     return seats.map((seat) => bestHand(variant, seat.hole, full).score);
   };
 
-  const exactLimit = variant === "PLO4" || variant === "PLO5" ? 800 : 20000;
+  const exactLimit = variant === "PLO4" || variant === "PLO5" || variant === "PLO6" ? 800 : 20000;
   const space = need === 0 ? 1 : combinationCount(remaining.length, need);
   const useExact = space <= exactLimit;
 

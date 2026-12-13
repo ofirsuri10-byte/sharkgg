@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ClubRole, LobbyRow, LobbySnapshot } from "../../../packages/shared/protocol";
 import { clock, formatChips, formatJackpot } from "./format";
 
@@ -43,6 +43,10 @@ export function Lobby({
   const [jackpotTab, setJackpotTab] = useState<"Winners" | "Rules" | "Payouts">("Rules");
   const [sheet, setSheet] = useState<string | null>(null);
   const role = lobby.role ?? "owner";
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("sheet");
+    if (asked === "counter") setSheet("Counter");
+  }, []);
   const staff = role === "owner" || role === "manager";
   const trader = staff || role === "agent" || role === "super";
   const [dockOpen, setDockOpen] = useState(true);
@@ -500,10 +504,11 @@ function Counter({
 }
 
 function ribbonColor(row: LobbyRow): string {
-  if (row.label === "PLO5" || row.variant === "PLO5") return "#0d88a8";
+  if (row.label === "PLO6" || row.variant === "PLO6") return "#0d88a8";
+  if (row.label === "PLO5" || row.variant === "PLO5") return "#2f5fa8";
   if (row.stripe === "PLO" || row.variant === "PLO4") return "#1a65b8";
   if (row.stripe === "MTT" || row.category === "SNG") return "#e07a16";
-  return "#118348";
+  return "#38734d";
 }
 
 function blinds(row: LobbyRow): string {
@@ -636,7 +641,7 @@ function Crest() {
       <circle cx="40" cy="40" r="20" fill="#0b0e14" stroke="#f5c451" strokeWidth="1.2" />
       <path d="M22 46c6-2 8-10 14-12 2 4 2 8 0 12 6-1 12 2 16 6-8 2-18 2-30-6Z" fill="#7fd3ff" />
       <path d="M34 32c2-6 6-8 8-8-1 4 0 7 2 9-4 0-8-1-10-1Z" fill="#dbeafe" />
-      <text x="40" y="62" textAnchor="middle" fill="#f5c451" fontSize="8" fontWeight="800" fontFamily="Outfit, sans-serif" letterSpacing="1">
+      <text x="40" y="62" textAnchor="middle" fill="#f5c451" fontSize="8" fontWeight="700" fontFamily="Outfit, sans-serif" letterSpacing="1">
         SHARK
       </text>
     </svg>
@@ -663,10 +668,10 @@ function BadBeat() {
         </linearGradient>
       </defs>
       <path d="M18 34c0-8 4-10 4-16 3 3 3 6 2 8 3-8 8-12 8-20 6 6 10 14 8 24 6-4 8-10 8-10 2 6 0 14-6 18-10 6-24 4-24-4Z" fill="url(#flame)" />
-      <text x="78" y="18" textAnchor="middle" fill="#fde68a" fontSize="11" fontWeight="800" fontFamily="Outfit, sans-serif">
+      <text x="78" y="18" textAnchor="middle" fill="#fde68a" fontSize="11" fontWeight="700" fontFamily="Outfit, sans-serif">
         BAD
       </text>
-      <text x="78" y="32" textAnchor="middle" fill="#fbbf24" fontSize="13" fontWeight="800" fontFamily="Outfit, sans-serif">
+      <text x="78" y="32" textAnchor="middle" fill="#fbbf24" fontSize="13" fontWeight="700" fontFamily="Outfit, sans-serif">
         BEAT
       </text>
     </svg>
@@ -727,7 +732,7 @@ function Chip({ tone }: { tone: "blue" | "red" }) {
       <circle cx="11" cy="11" r="7.4" fill={color} />
       <circle cx="11" cy="11" r="4.6" fill="none" stroke="#fff" strokeWidth="1.1" strokeDasharray="1.5 1.2" />
       {tone === "blue" ? (
-        <text x="11" y="14.2" textAnchor="middle" fill="#fff" fontSize="8" fontWeight="800" fontFamily="Outfit, sans-serif">
+        <text x="11" y="14.2" textAnchor="middle" fill="#fff" fontSize="8" fontWeight="700" fontFamily="Outfit, sans-serif">
           C
         </text>
       ) : (

@@ -34,7 +34,7 @@ function rough(cards: readonly number[]): string {
 /** Live label for the hero's cards, including streets that are not a full board yet. */
 export function strengthLabel(variant: Variant, hole: readonly number[], board: readonly number[]): string | null {
   if (hole.length === 0) return null;
-  const omaha = variant === "PLO4" || variant === "PLO5";
+  const omaha = variant === "PLO4" || variant === "PLO5" || variant === "PLO6";
   try {
     if (omaha && board.length >= 5 && hole.length >= 4) return pretty(bestHand(variant, hole, board));
     if (!omaha && hole.length + board.length >= 5) return pretty(bestHand(variant, hole, board));

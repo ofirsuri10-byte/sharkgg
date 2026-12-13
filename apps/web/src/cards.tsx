@@ -86,8 +86,8 @@ export function PlayingCard({
         y={rank === "10" ? 18 : 19}
         fill={color}
         fontSize={rank === "10" ? 13 : 16}
-        fontWeight="800"
-        fontFamily="Outfit, sans-serif"
+        fontWeight="700"
+        fontFamily="Roboto Condensed, Roboto, sans-serif"
         letterSpacing={rank === "10" ? "-0.08em" : "0"}
       >
         {rank}

@@ -133,7 +133,7 @@ export function App() {
             setFour(next);
             localStorage.setItem("sharkgg.four", next ? "1" : "0");
           }}
-          onAction={(type, to) => socket?.emit("action", { tableId: table.tableId, type, to })}
+          onAction={(type, to) => socket?.emit("action", { tableId: table.tableId, type, to, turnSeq: table.turnSeq })}
           onPreaction={(mode) => socket?.emit("preaction", { tableId: table.tableId, mode })}
           onSit={(seat, buyIn) => socket?.emit("sit", { tableId: table.tableId, seat, buyIn })}
           onStand={() => socket?.emit("stand", { tableId: table.tableId })}

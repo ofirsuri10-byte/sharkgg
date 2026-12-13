@@ -150,6 +150,7 @@ export class PokerHand {
   private startingChips = 0;
   private handResult: HandResult | null = null;
   private actionLog: { seat: number; type: string; to?: number; street: Street }[] = [];
+  private turnSeqValue = 0;
 
   constructor(setup: HandPlayer[], config: HandConfig) {
     this.variant = config.variant;
@@ -216,6 +217,10 @@ export class PokerHand {
 
   isDone(): boolean {
     return this.phase === "done";
+  }
+
+  turnSeq(): number {
+    return this.turnSeqValue;
   }
 
   toAct(): number | null {
@@ -329,7 +334,8 @@ export class PokerHand {
     };
   }
 
-  act(seat: number, action: HandAction): void {
+  act(seat: number, action: HandAction, turnSeq?: number): void {
+    if (turnSeq !== undefined && turnSeq !== this.turnSeqValue) throw new PokerError("stale action");
     if (this.phase !== "betting" || this.toActSeat !== seat) throw new PokerError("not this seat's turn");
     const p = this.must(seat);
     const legal = this.legal(seat);
@@ -415,7 +421,7 @@ export class PokerHand {
       return;
     }
     this.phase = "betting";
-    this.toActSeat = this.nextActor(this.buttonSeat);
+    this.assignActor(this.nextActor(this.buttonSeat));
     if (this.toActSeat === null) this.closeBetting();
     this.assertInvariant();
   }
@@ -437,9 +443,14 @@ export class PokerHand {
       p.canRaise = true;
     }
     this.phase = "betting";
-    this.toActSeat = this.nextActor(this.bbSeat);
+    this.assignActor(this.nextActor(this.bbSeat));
     if (this.toActSeat === null) this.closeBetting();
     this.assertInvariant();
+  }
+
+  private assignActor(seat: number | null): void {
+    this.toActSeat = seat;
+    if (seat !== null) this.turnSeqValue += 1;
   }
 
   private follow(from: number): void {
@@ -448,7 +459,7 @@ export class PokerHand {
       this.closeBetting();
       return;
     }
-    this.toActSeat = this.nextActor(from);
+    this.assignActor(this.nextActor(from));
     if (this.toActSeat === null) this.closeBetting();
   }
 
@@ -745,7 +756,7 @@ export class PokerHand {
   /** Pot-limit cap. Matches the spec when the actor has nothing in this street. */
   private maxTo(p: P): number {
     const stackTo = p.streetBet + p.stack;
-    if (this.variant !== "PLO4" && this.variant !== "PLO5") return stackTo;
+    if (this.variant !== "PLO4" && this.variant !== "PLO5" && this.variant !== "PLO6") return stackTo;
     const toCall = Math.max(0, this.currentBet - p.streetBet);
     const streetBets = this.players.reduce((sum, row) => sum + row.streetBet, 0);
     // currentPot + totalBetsOnTable + amountToCall + amountToCall, plus chips

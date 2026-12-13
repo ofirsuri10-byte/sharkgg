@@ -18,6 +18,7 @@ import type {
   ShownHand,
   WinnerView,
 } from "../../shared/protocol.ts";
+import { bbjFeeCents, graceDue, qualifiesBbj, splitBbj } from "./bbj.ts";
 import { chooseBotAction } from "./bots.ts";
 import {
   AGENT_CREDIT,
@@ -85,6 +86,9 @@ interface Occupant {
   busted: boolean;
   hands: number;
   vpipHands: number;
+  disconnectedAt: number | null;
+  bustedAt: number | null;
+  awaySince: number | null;
 }
 
 interface Live {
@@ -122,6 +126,7 @@ const CLUB_TABLES: TableSpec[] = [
   spec("plo-11", "Twin_11", "PLO4", "normal", "PLO", "PLO", "PLO", 100, 200, 0, 6, 20_000, 80_000, 3, 33, "Unlimited", false, false, 0, false),
   spec("plo5-05", "Ocean_05", "PLO5", "normal", "PLO", "PLO", "PLO5", 200, 400, 0, 6, 40_000, 160_000, 4, 38, "Unlimited", true, false, 0, false),
   spec("plo5-09", "High_09", "PLO5", "normal", "PLO", "PLO", "PLO5", 500, 1000, 0, 6, 80_000, 300_000, 3, 29, "Unlimited", false, false, 0, false),
+  spec("plo6-03", "Six_03", "PLO6", "normal", "PLO", "PLO", "PLO6", 200, 400, 0, 5, 40_000, 160_000, 3, 30, "Unlimited", false, false, 0, false),
   spec("aof-02", "Flip_02", "NLH", "aof", "AOF", "NLH", "AOF", 100, 200, 0, 6, 20_000, 20_000, 4, 45, "Fast", false, false, 0, false),
   spec("sd-06", "Short_06", "SD6", "normal", "6+", "NLH", "6+", 200, 400, 0, 6, 40_000, 160_000, 4, 27, "Unlimited", false, false, 0, false),
   spec("sng-1", "Sit & Go_1", "NLH", "normal", "SNG", "MTT", "SNG", 500, 1000, 0, 6, 1_000_000, 1_000_000, 0, null, "Reg", false, false, 6_000_000, true),
@@ -421,14 +426,14 @@ export class Club {
     });
   }
 
-  act(playerId: number, tableId: string, action: HandAction): string | null {
+  act(playerId: number, tableId: string, action: HandAction, turnSeq?: number): string | null {
     const live = this.tables.get(tableId);
     if (!live?.hand || live.hand.isDone()) return "No hand in progress.";
     const seat = this.findSeat(playerId, tableId);
     if (seat < 0) return "You are not seated.";
     if (live.hand.toAct() !== seat) return "It is not your turn.";
     try {
-      live.hand.act(seat, action);
+      live.hand.act(seat, action, turnSeq);
     } catch (error) {
       return error instanceof PokerError ? error.message : "That action is not allowed.";
     }
@@ -523,7 +528,8 @@ export class Club {
       for (const occ of live.seats) {
         if (occ?.playerId === playerId) {
           occ.connected = connected;
-          if (connected) occ.name = occ.name;
+          occ.disconnectedAt = connected ? null : occ.disconnectedAt ?? Date.now();
+          if (connected) occ.awaySince = null;
         }
       }
     }
@@ -649,6 +655,23 @@ export class Club {
 
   private step(live: Live, now: number): boolean {
     if (live.over) return false;
+    for (let seat = 0; seat < live.seats.length; seat++) {
+      const occ = live.seats[seat];
+      if (!occ || occ.bot) continue;
+      if (graceDue(occ.disconnectedAt, now, 60_000)) occ.sittingOut = true;
+      if (occ.stack === 0 && occ.bustedAt == null) occ.bustedAt = now;
+      if (occ.stack > 0) occ.bustedAt = null;
+      if (graceDue(occ.bustedAt, now, 30_000)) {
+        occ.sittingOut = true;
+        occ.bustedAt = null;
+      }
+      if (occ.sittingOut && occ.awaySince == null) occ.awaySince = now;
+      if (!occ.sittingOut) occ.awaySince = null;
+      if (graceDue(occ.awaySince, now, 15 * 60_000) && (!live.hand || live.hand.isDone())) {
+        void this.cashOut(live, seat);
+        return true;
+      }
+    }
     if (live.spec.tournament && !live.started && now < live.startAt) return false;
     if (!live.hand) {
       if (now < live.nextHandAt) return false;
@@ -832,7 +855,25 @@ export class Club {
       if (occ.hands > 0) occ.vpip = Math.round((occ.vpipHands * 100) / occ.hands);
     }
     this.handsDealt += 1;
-    if (result.rake > 0) this.jackpot += result.rake;
+    const dealt = hand.seats().filter((row) => row.hole.length > 0).length;
+    const fee = live.spec.jackpot ? bbjFeeCents(potTotal, live.spec.bb) : 0;
+    if (fee > 0) this.jackpot += fee;
+    const loser = result.shown.slice().sort((a, b) => a.score - b.score)[0];
+    const winner = result.winners[0];
+    if (loser && winner && loser.seat !== winner.seat && qualifiesBbj(live.spec.variant, loser.hole, result.board, dealt)) {
+      const others = Math.max(1, dealt - 2);
+      const split = splitBbj(this.jackpot, others);
+      const loserOcc = live.seats[loser.seat];
+      const winnerOcc = live.seats[winner.seat];
+      if (loserOcc) loserOcc.stack += split.loser;
+      if (winnerOcc) winnerOcc.stack += split.winner;
+      for (const row of result.shown) {
+        if (row.seat === loser.seat || row.seat === winner.seat) continue;
+        const occ = live.seats[row.seat];
+        if (occ) occ.stack += split.eachOther;
+      }
+      this.jackpot = split.reseed;
+    }
     const summary = {
       winners: result.winners.map((winner) => ({
         name: live.seats[winner.seat]?.name ?? "Player",
@@ -1051,6 +1092,7 @@ export class Club {
       handNumber: live.handNumber,
       observing,
       message: live.message,
+      turnSeq: hand ? hand.turnSeq() : 0,
       minBuy: live.spec.minBuy,
       maxBuy: live.spec.maxBuy,
       tournament: live.spec.tournament,
@@ -1075,6 +1117,9 @@ function humanSeat(name: string, playerId: number, stack: number, sittingOut: bo
     busted: false,
     hands: 0,
     vpipHands: 0,
+    disconnectedAt: null,
+    bustedAt: null,
+    awaySince: null,
   };
 }
 
@@ -1095,6 +1140,9 @@ function botSeat(live: Live, n: number, seat: number): Occupant {
     busted: false,
     hands: 12 + n,
     vpipHands: 4,
+    disconnectedAt: null,
+    bustedAt: null,
+    awaySince: null,
   };
 }
 

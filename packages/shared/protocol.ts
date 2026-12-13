@@ -1,4 +1,4 @@
-export type Variant = "NLH" | "PLO4" | "PLO5" | "SD6";
+export type Variant = "NLH" | "PLO4" | "PLO5" | "PLO6" | "SD6";
 export type BettingMode = "normal" | "aof";
 export type StreetName = "WAITING" | "PREFLOP" | "FLOP" | "TURN" | "RIVER";
 export type PreAction = "checkfold" | "check" | "callany" | null;
@@ -84,6 +84,7 @@ export interface ClientTable {
   handNumber: number;
   observing: number;
   message: string | null;
+  turnSeq: number;
   minBuy: number;
   maxBuy: number;
   tournament: boolean;
