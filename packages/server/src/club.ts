@@ -19,7 +19,7 @@ import type {
   WinnerView,
 } from "../../shared/protocol.ts";
 import { chooseBotAction } from "./bots.ts";
-import { claimSeat, credit, creditRemovedSeat, debit, loadSeats, readBalance, saveHand, saveSeat } from "./players.ts";
+import { claimSeat, clearTable, credit, creditRemovedSeat, debit, loadSeats, readBalance, saveHand, saveSeat } from "./players.ts";
 
 const FLAGS = ["us", "br", "jp", "de", "gb", "ca", "au", "se", "kr", "mx", "fr", "it"];
 const COLORS = ["#E85D4C", "#3B82F6", "#F59E0B", "#A855F7", "#14B8A6", "#F43F5E", "#6366F1", "#84CC16", "#FB7185", "#38BDF8"];
@@ -201,10 +201,22 @@ export class Club {
       balance,
       bonus,
       displayName: name,
-      notice: "Welcome to SharkGG. Play-money club chips only — tap any open seat and the table is already moving.",
+      notice: "ברוכים הבאים לקלאב הכריש 🦈\n054-937-3875 · 054-537-8494",
       rows,
       handsDealt: this.handsDealt,
     };
+  }
+
+  createCash(kind: string): string {
+    const variant = kind === "PLO5" ? "PLO5" : kind === "PLO4" || kind === "PLO" ? "PLO4" : "NLH";
+    const category = variant === "NLH" ? "NLH" : "PLO";
+    const stripe = variant === "NLH" ? "NLH" : "PLO";
+    const label = variant === "PLO5" ? "PLO5" : variant === "PLO4" ? "PLO" : "NLH";
+    const id = `room-${(this.tables.size + 1).toString(36)}`;
+    const name = variant === "NLH" ? `Shark Tank_${20 + this.tables.size}` : `Ocean_${10 + this.tables.size}`;
+    const item = spec(id, name, variant, "normal", category, stripe, label, 100, 200, 0, 6, 20_000, 80_000, 3, 25, "45s", true, false, 0, false);
+    this.tables.set(id, this.make(item));
+    return id;
   }
 
   view(tableId: string, playerId: number | null, now = Date.now()): ClientTable | null {
@@ -420,6 +432,7 @@ export class Club {
       if (live.seats[seat]?.playerId) await this.cashOut(live, seat);
       live.seats[seat] = null;
     }
+    await clearTable(this.stage, id);
     const buyIn = name === "plo5" ? 80_000 : 100_000;
     const balance = await readBalance(playerId, this.stage);
     if (balance < buyIn) await credit(playerId, this.stage, buyIn);
@@ -876,6 +889,7 @@ export class Club {
         connected: occ?.connected ?? false,
         isHero: mine,
         isBot: occ?.bot ?? false,
+        lastAction: actionBadge(hand, seat, inHand),
       };
     });
     const hero = heroSeat >= 0 ? live.seats[heroSeat] : null;
@@ -988,6 +1002,29 @@ function scripted(name: string, hand: PokerHand, _seat: number): HandAction {
   if (legal.call) return { type: "call" };
   if (legal.fold) return { type: "fold" };
   return { type: "allin" };
+}
+
+function actionBadge(
+  hand: PokerHand | null,
+  seat: number,
+  inHand: { folded: boolean; allIn: boolean; streetBet: number } | null,
+): string | null {
+  if (!hand || !inHand) return null;
+  if (inHand.folded) return "FOLD";
+  if (inHand.allIn) return "ALL-IN";
+  const street = hand.streetName();
+  const recent = [...hand.actions()].reverse().find((row) => row.seat === seat && row.street === street);
+  if (recent?.type === "check") return "CHECK";
+  if (recent?.type === "call") return "CALL";
+  if (recent?.type === "bet") return "BET";
+  if (recent?.type === "raise") return "RAISE";
+  if (recent?.type === "fold") return "FOLD";
+  if (recent?.type === "allin") return "ALL-IN";
+  if (street === "PREFLOP" && inHand.streetBet > 0) {
+    if (seat === hand.sbSeat) return "SB";
+    if (seat === hand.bbSeat) return "BB";
+  }
+  return null;
 }
 
 const worlds = new Map<string, Club>();

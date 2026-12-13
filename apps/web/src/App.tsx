@@ -92,6 +92,7 @@ export function App() {
               socket?.emit("join", { tableId: id });
               setScreen("table");
             }}
+            onCreate={(variant) => socket?.emit("create", { variant })}
             onSignOut={() => {
               const key = localStorage.getItem("sharkgg.session");
               void fetch(apiUrl("/api/signout"), {

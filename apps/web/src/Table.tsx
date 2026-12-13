@@ -1,26 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ClientTable, LegalView } from "../../../packages/shared/protocol";
-import { Fan, PlayingCard } from "./cards";
+import { Portrait } from "./avatars";
+import { ChipStack, Fan, PlayingCard } from "./cards";
 import { equityText, formatChips, stakesLine } from "./format";
+import { bestFive, strengthLabel } from "./strength";
 
 const P6 = [
-  { x: 50, y: 86 },
-  { x: 16, y: 70 },
-  { x: 14, y: 40 },
-  { x: 50, y: 15 },
-  { x: 86, y: 40 },
-  { x: 84, y: 70 },
+  { x: 50, y: 90 },
+  { x: 18, y: 74 },
+  { x: 13, y: 24 },
+  { x: 50, y: 10 },
+  { x: 87, y: 24 },
+  { x: 82, y: 74 },
 ];
 const P9 = [
-  { x: 50, y: 88 },
-  { x: 20, y: 76 },
-  { x: 11, y: 56 },
-  { x: 18, y: 34 },
-  { x: 36, y: 16 },
-  { x: 64, y: 16 },
-  { x: 82, y: 34 },
-  { x: 89, y: 56 },
-  { x: 80, y: 76 },
+  { x: 50, y: 91 },
+  { x: 18, y: 78 },
+  { x: 10, y: 58 },
+  { x: 14, y: 28 },
+  { x: 36, y: 11 },
+  { x: 64, y: 11 },
+  { x: 86, y: 28 },
+  { x: 90, y: 58 },
+  { x: 82, y: 78 },
 ];
 
 export function TableView({
@@ -57,6 +59,9 @@ export function TableView({
   const [menu, setMenu] = useState(false);
   const [buySeat, setBuySeat] = useState<number | null>(null);
   const [pre, setPre] = useState<"checkfold" | "check" | "callany" | null>(null);
+  const [sound, setSound] = useState(true);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [burst, setBurst] = useState<string | null>(null);
   const legal = table.legal;
   const [raiseTo, setRaiseTo] = useState(legal?.minTo ?? 0);
   useEffect(() => {
@@ -66,6 +71,16 @@ export function TableView({
   const positions = table.maxSeats > 6 ? P9 : P6;
   const hero = table.heroSeat;
   const winners = new Set(table.winners.map((winner) => winner.seat));
+  const hot = useMemo(() => {
+    if (table.winners.length === 0) return null;
+    const cards = new Set<number>();
+    for (const winner of table.winners) {
+      const hole = table.seats[winner.seat]?.holeCards;
+      if (!hole) continue;
+      for (const card of bestFive(table.variant, hole, table.board)) cards.add(card);
+    }
+    return cards.size > 0 ? cards : null;
+  }, [table.winners, table.seats, table.board, table.variant]);
   const number = table.name.match(/(\d+)\s*$/)?.[1] ?? "45";
   const theme = felt === "blue" ? "blue" : "green";
 
@@ -87,13 +102,18 @@ export function TableView({
               </div>
               <div className="card-row">
                 {table.board.map((card, index) => (
-                  <PlayingCard key={`${card}-${index}`} card={card} four={four} width={46} />
+                  <PlayingCard
+                    key={`${card}-${index}`}
+                    card={card}
+                    four={four}
+                    width={36}
+                    dim={hot != null && !hot.has(card)}
+                    win={hot != null && hot.has(card)}
+                  />
                 ))}
               </div>
               <div className="under-board">
-                <span className="chipstack" aria-hidden>
-                  <i /><i /><i />
-                </span>
+                <ChipStack />
                 <span className="street-pot">{formatChips(table.pot)}</span>
               </div>
             </div>
@@ -102,7 +122,7 @@ export function TableView({
         {table.seats.map((seat) => {
           const slot = hero == null ? seat.seat : (seat.seat - hero + table.maxSeats) % table.maxSeats;
           const pos = positions[slot] ?? positions[0]!;
-          const betPos = { x: pos.x + (50 - pos.x) * 0.38, y: pos.y + (46 - pos.y) * 0.38 };
+          const betPos = { x: pos.x + (50 - pos.x) * 0.2, y: pos.y + (46 - pos.y) * 0.18 };
           const dealerPos = Math.abs(pos.x - 50) < 12
             ? { x: pos.x + 18, y: pos.y - 2 }
             : { x: pos.x + (50 - pos.x) * 0.3, y: pos.y + (46 - pos.y) * 0.2 };
@@ -112,30 +132,38 @@ export function TableView({
             ? Array.from({ length: table.variant === "PLO5" ? 5 : table.variant === "PLO4" ? 4 : 2 }, () => null)
             : null;
           const shown = seat.holeCards && seat.holeCards.length > 0 ? seat.holeCards : backs;
-          const cardWidth = seat.isHero ? (shown && shown.length > 2 ? 22 : 26) : shown && shown.length > 2 ? 14 : 16;
+          const cardWidth = seat.isHero ? (shown && shown.length > 2 ? 28 : 46) : shown && shown.length > 2 ? 13 : 16;
+          const won = table.winners.find((winner) => winner.seat === seat.seat);
+          const label = seat.isHero && seat.holeCards && !seat.folded ? strengthLabel(table.variant, seat.holeCards, table.board) : null;
           return (
             <div key={seat.seat}>
               {seat.bet > 0 && (
                 <div className="bet-pill" style={{ left: `${betPos.x}%`, top: `${betPos.y}%` }}>
-                  <span className="mini-chip" />
+                  <ChipStack tone="gold" />
                   {formatChips(seat.bet)}
                 </div>
               )}
               {dealer && <div className="dealer" style={{ left: `${dealerPos.x}%`, top: `${dealerPos.y}%` }}>D</div>}
-              <div className={`seat ${winners.has(seat.seat) ? "winner" : ""}`} style={{ left: `${pos.x}%`, top: `${pos.y}%` }}>
+              <div className={`seat ${seat.isHero ? "hero" : ""} ${winners.has(seat.seat) ? "winner" : ""}`} style={{ left: `${pos.x}%`, top: `${pos.y}%` }}>
                 {seat.name ? (
                   <>
                     <div className="hole-anchor">
                       {seat.equity != null && <div className="equity">{equityText(seat.equity)}</div>}
-                      <Fan cards={shown} four={four} width={cardWidth} />
+                      <Fan cards={shown} four={four} width={cardWidth} hot={hot} />
+                      {label && <div className="strength">{label}</div>}
                     </div>
-                    <button type="button" className={`avatar ${seat.isTurn ? "turn" : ""}`} style={{ background: seat.color }} aria-label={seat.name}>
+                    {burst && seat.isHero && <div className="burst">{burst}</div>}
+                    <div className={`avatar-wrap ${seat.isTurn ? "turn" : ""}`}>
                       {seat.isTurn && <TimerRing ends={table.turnEndsAt} budget={table.turnBudgetMs} now={table.serverNow} />}
-                      <span>{seat.name.slice(0, 1)}</span>
+                      <button type="button" className="avatar" aria-label={seat.name}>
+                        <Portrait name={seat.name} color={seat.color} />
+                      </button>
                       {seat.vpip != null && <em className="vpip">{seat.vpip}</em>}
                       <i className={`flag f-${seat.flag || "us"}`} />
-                    </button>
+                    </div>
                     <div className="nameplate">
+                      {won && <div className="win-line">+{formatChips(won.amount)}</div>}
+                      {seat.lastAction && <div className={`act-tag ${seat.lastAction.toLowerCase()}`}>{seat.lastAction}</div>}
                       <div className="who">{seat.name}</div>
                       <div className="stack">{formatChips(seat.stack)}</div>
                     </div>
@@ -169,12 +197,40 @@ export function TableView({
             </button>
           </div>
         </div>
-        {table.message && <div className="hand-banner">{table.message}</div>}
+        {table.message && winners.size === 0 && <div className="hand-banner">{table.message}</div>}
         {winners.size > 0 && (
           <div className="hand-banner win">
             {table.winners.map((winner) => `${table.seats[winner.seat]?.name ?? "Player"} ${winner.name} ${formatChips(winner.amount)}`).join(" · ")}
           </div>
         )}
+        <div className="corner-tools">
+          <button type="button" className="float-btn" aria-label="Reactions" onClick={() => setEmojiOpen((open) => !open)}>
+            ☺
+          </button>
+          {emojiOpen && (
+            <div className="emoji-pop">
+              {["👍", "😂", "🔥", "🦈", "👏", "😤"].map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => {
+                    setBurst(emoji);
+                    setEmojiOpen(false);
+                    window.setTimeout(() => setBurst(null), 1600);
+                  }}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" className="float-btn" aria-label="Table info" onClick={() => setMenu(true)}>
+            i
+          </button>
+          <button type="button" className={`float-btn ${sound ? "" : "off"}`} aria-label="Sound" aria-pressed={sound} onClick={() => setSound((on) => !on)}>
+            {sound ? "♪" : "♪̸"}
+          </button>
+        </div>
       </div>
       <ActionDock
         table={table}
@@ -266,13 +322,14 @@ function ActionDock({
       <footer className="action-dock" data-dock="wait">
         <div className="preactions">
           {(["checkfold", "check", "callany"] as const).map((mode) => (
-            <label key={mode}>
+            <label key={mode} className={pre === mode ? "on" : ""}>
               <input
                 type="checkbox"
                 checked={pre === mode}
                 onChange={() => setPre(pre === mode ? null : mode)}
               />
-              {mode === "checkfold" ? "Check/Fold" : mode === "check" ? "Check" : "Call Any"}
+              <span className="box" />
+              <span>{mode === "checkfold" ? "Check/Fold" : mode === "check" ? "Check" : "Call Any"}</span>
             </label>
           ))}
         </div>
@@ -280,7 +337,11 @@ function ActionDock({
     );
   }
   const callLabel = legal.check ? "Check" : legal.callAllIn ? "All-In" : `Call ${formatChips(legal.callAmount)}`;
-  const raiseLabel = legal.bet ? "Bet" : "Raise";
+  const raiseWord = legal.bet ? "Bet" : "Raise";
+  const atMax = legal.allIn && raiseTo >= legal.allInTo;
+  const raiseLabel = atMax ? `All-In ${formatChips(legal.allInTo)}` : `${raiseWord} ${formatChips(raiseTo)}`;
+  const span = Math.max(1, legal.maxTo - legal.minTo);
+  const fill = Math.round(((Math.min(raiseTo, legal.maxTo) - legal.minTo) / span) * 100);
   return (
     <footer className="action-dock" data-dock="act">
       <div className="act-row">
@@ -319,6 +380,7 @@ function ActionDock({
           value={Math.min(Math.max(raiseTo, legal.minTo), Math.max(legal.minTo, legal.maxTo))}
           onChange={(event) => setRaiseTo(Number(event.target.value))}
           aria-label="Bet size"
+          style={{ background: `linear-gradient(90deg, #00b86b 0%, #f5c451 ${fill}%, #2a2f37 ${fill}%)` }}
         />
         <button type="button" className="step" aria-label="Increase bet" onClick={() => setRaiseTo(Math.min(legal.maxTo, raiseTo + stepOf(legal)))}>
           +

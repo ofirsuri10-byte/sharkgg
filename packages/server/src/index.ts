@@ -70,6 +70,7 @@ export async function start(options: { port?: number; mode?: "club" | "test" } =
   const httpServer = createServer((req, res) => {
     void handle(req, res, mode).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "error";
+      console.error(safeError(error));
       if (!res.headersSent) sendJson(res, 500, { error: message === "body too large" ? message : "Something went wrong." });
     });
   });
@@ -190,6 +191,13 @@ export async function start(options: { port?: number; mode?: "club" | "test" } =
       .catch((error: unknown) => {
         console.error(`socket welcome: ${safeError(error)}`);
       });
+
+    on("create", async (body) => {
+      const live = await club();
+      const kind = typeof body.variant === "string" ? body.variant : "NLH";
+      live.createCash(kind);
+      scheduleLobby(live);
+    });
 
     on("join", async (body) => {
       const tableId = cleanId(body.tableId);

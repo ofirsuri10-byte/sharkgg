@@ -295,6 +295,10 @@ export async function creditRemovedSeat(stage: string, tableId: string, playerId
   return rows[0] ? asInt(rows[0].stack) : 0;
 }
 
+export async function clearTable(stage: string, tableId: string): Promise<void> {
+  await sql(`delete from table_seats where stage = $1 and table_id = $2`, [stage, tableId]);
+}
+
 export async function removeSeat(stage: string, tableId: string, playerId: number): Promise<void> {
   await sql(`delete from table_seats where stage = $1 and table_id = $2 and player_id = $3`, [stage, tableId, playerId]);
 }

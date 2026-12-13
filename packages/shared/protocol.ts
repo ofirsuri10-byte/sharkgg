@@ -35,6 +35,7 @@ export interface ClientSeat {
   connected: boolean;
   isHero: boolean;
   isBot: boolean;
+  lastAction: string | null;
 }
 
 export interface ShownHand {
